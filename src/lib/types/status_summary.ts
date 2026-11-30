@@ -13,7 +13,7 @@ export const INTERVIEW_STATES = [
 
 export type InterviewState = (typeof INTERVIEW_STATES)[number];
 
-export type SiteStatusRow = Record<InterviewState, number> & {
+export interface SiteStatusRow extends Record<InterviewState, number> {
     site: string;
     expected: number;
     // Outside the denominator
@@ -23,13 +23,13 @@ export type SiteStatusRow = Record<InterviewState, number> & {
     // Annotations over the expected interviews
     ambiguous_match: number;
     manually_matched: number;
-};
+}
 
-export type SiteJournalRow = {
+export interface SiteJournalRow {
     site: string;
     journals: number;
     subjects_with_journals: number;
-};
+}
 
 // Unmatched runsheet entries, by the action that would resolve them
 export const UNMATCHED_CATEGORIES = [
@@ -41,7 +41,7 @@ export const UNMATCHED_CATEGORIES = [
 
 export type UnmatchedCategory = (typeof UNMATCHED_CATEGORIES)[number];
 
-export type UnmatchedRow = {
+export interface UnmatchedRow {
     expected_name: string;
     site: string;
     subject_id: string;
@@ -52,7 +52,7 @@ export type UnmatchedRow = {
     category: UnmatchedCategory;
     candidate_interview: string | null;
     candidate_offset_days: number | null;
-};
+}
 
 // Expected interviews without a single combined-audio file, by the audio they do have
 export const NO_SINGLE_COMBINED_CATEGORIES = [
@@ -65,7 +65,7 @@ export const NO_SINGLE_COMBINED_CATEGORIES = [
 
 export type NoSingleCombinedCategory = (typeof NO_SINGLE_COMBINED_CATEGORIES)[number];
 
-export type NoSingleCombinedRow = {
+export interface NoSingleCombinedRow {
     expected_name: string;
     interview_name: string;
     site: string;
@@ -76,16 +76,16 @@ export type NoSingleCombinedRow = {
     n_participant_audio: number;
     n_interviewer_audio: number;
     n_audio: number;
-};
+}
 
 // Newest imported recording date (YYYY-MM-DD) of each kind
-export type NewestRecordings = {
+export interface NewestRecordings {
     interview: string | null;
     journal: string | null;
-};
+}
 
-export type StatusSummary = {
+export interface StatusSummary {
     sites: SiteStatusRow[];
     journals: SiteJournalRow[];
     newest_recordings: NewestRecordings;
-};
+}

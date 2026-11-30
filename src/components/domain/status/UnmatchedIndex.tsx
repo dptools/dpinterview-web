@@ -13,7 +13,10 @@ import {
     UnmatchedRow,
 } from '@/lib/types/status_summary';
 
-type SiteCounts = Record<UnmatchedCategory, number> & { site: string; unmatched: number };
+interface SiteCounts extends Record<UnmatchedCategory, number> {
+    site: string;
+    unmatched: number;
+}
 
 function countBySite(rows: UnmatchedRow[]): SiteCounts[] {
     const bySite = new Map<string, SiteCounts>();

@@ -13,7 +13,10 @@ import {
     NoSingleCombinedRow,
 } from '@/lib/types/status_summary';
 
-type SiteCounts = Record<NoSingleCombinedCategory, number> & { site: string; total: number };
+interface SiteCounts extends Record<NoSingleCombinedCategory, number> {
+    site: string;
+    total: number;
+}
 
 function countBySite(rows: NoSingleCombinedRow[]): SiteCounts[] {
     const bySite = new Map<string, SiteCounts>();
