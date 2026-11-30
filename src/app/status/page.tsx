@@ -10,10 +10,9 @@ import { ChevronRight } from 'lucide-react';
 import MuiDataGrid from '@/components/mui/MuiDataGrid';
 import SiteStatusChart, { completionRate } from '@/components/domain/SiteStatusChart';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { INTERVIEW_STATE_DESCRIPTIONS, INTERVIEW_STATE_LABELS } from '@/components/domain/status/labels';
 import {
     INTERVIEW_STATES,
-    INTERVIEW_STATE_DESCRIPTIONS,
-    INTERVIEW_STATE_LABELS,
     SiteStatusRow,
     StatusSummary,
 } from '@/lib/types/status_summary';

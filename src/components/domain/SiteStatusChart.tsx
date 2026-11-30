@@ -2,7 +2,8 @@
 import * as React from 'react';
 
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { INTERVIEW_STATES, INTERVIEW_STATE_LABELS, SiteStatusRow } from '@/lib/types/status_summary';
+import { INTERVIEW_STATE_LABELS } from '@/components/domain/status/labels';
+import { INTERVIEW_STATES, SiteStatusRow } from '@/lib/types/status_summary';
 
 export function completionRate(row: SiteStatusRow): number | null {
     return row.expected > 0 ? row.completed / row.expected : null;

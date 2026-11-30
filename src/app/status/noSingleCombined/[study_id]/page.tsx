@@ -8,7 +8,8 @@ import { GridColDef } from '@mui/x-data-grid';
 
 import MuiDataGrid from '@/components/mui/MuiDataGrid';
 import AggregationSummary, { GroupByOption } from '@/components/mui/AggregationSummary';
-import { NO_SINGLE_COMBINED_CATEGORY_LABELS, NoSingleCombinedRow } from '@/lib/types/status_summary';
+import { NO_SINGLE_COMBINED_CATEGORY_LABELS } from '@/components/domain/status/labels';
+import { NoSingleCombinedRow } from '@/lib/types/status_summary';
 
 const GROUP_BY_OPTIONS: GroupByOption<NoSingleCombinedRow>[] = [
     { field: 'category', label: 'Category' },

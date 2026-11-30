@@ -7,10 +7,9 @@ import Link from '@mui/material/Link';
 import { GridColDef } from '@mui/x-data-grid';
 
 import MuiDataGrid from '@/components/mui/MuiDataGrid';
+import { NO_SINGLE_COMBINED_CATEGORY_DESCRIPTIONS, NO_SINGLE_COMBINED_CATEGORY_LABELS } from '@/components/domain/status/labels';
 import {
     NO_SINGLE_COMBINED_CATEGORIES,
-    NO_SINGLE_COMBINED_CATEGORY_DESCRIPTIONS,
-    NO_SINGLE_COMBINED_CATEGORY_LABELS,
     NoSingleCombinedCategory,
     NoSingleCombinedRow,
 } from '@/lib/types/status_summary';

@@ -8,7 +8,8 @@ import { GridColDef } from '@mui/x-data-grid';
 
 import MuiDataGrid from '@/components/mui/MuiDataGrid';
 import AggregationSummary, { GroupByOption } from '@/components/mui/AggregationSummary';
-import { UNMATCHED_CATEGORY_LABELS, UnmatchedRow } from '@/lib/types/status_summary';
+import { UNMATCHED_CATEGORY_LABELS } from '@/components/domain/status/labels';
+import { UnmatchedRow } from '@/lib/types/status_summary';
 
 const GROUP_BY_OPTIONS: GroupByOption<UnmatchedRow>[] = [
     { field: 'category', label: 'Category' },
