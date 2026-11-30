@@ -167,7 +167,6 @@ export default function PipelineStatus() {
     const needsAction = sumBy(APPENDIX_COUNTS.needs_action, (count) => sumBy(sites, (row) => Number(row[count.field])));
 
     const tableRows = sites.map((row) => ({
-        id: row.site,
         completion: row.expected > 0 ? Math.round((row.completed / row.expected) * 100) : null,
         ...row,
     }));
@@ -231,7 +230,7 @@ export default function PipelineStatus() {
 
             <div>
                 <Typography level="h4" sx={{ mb: 2 }}>Table view</Typography>
-                <MuiDataGrid columns={TABLE_COLUMNS} rows={tableRows} height={600} pageSizeOptions={[50, 100]} />
+                <MuiDataGrid columns={TABLE_COLUMNS} rows={tableRows} getRowId={(row: SiteStatusRow) => row.site} height={600} pageSizeOptions={[50, 100]} />
             </div>
 
             <Collapsible className="border-t pt-4">
@@ -245,7 +244,7 @@ export default function PipelineStatus() {
                 <CollapsibleContent className="space-y-6 pt-4">
                     <AppendixGroup title="Needs action" counts={APPENDIX_COUNTS.needs_action} sites={sites} />
                     <AppendixGroup title="For reference" counts={APPENDIX_COUNTS.reference} sites={sites} />
-                    <MuiDataGrid columns={APPENDIX_COLUMNS} rows={tableRows} height={400} pageSizeOptions={[50, 100]} />
+                    <MuiDataGrid columns={APPENDIX_COLUMNS} rows={tableRows} getRowId={(row: SiteStatusRow) => row.site} height={400} pageSizeOptions={[50, 100]} />
                 </CollapsibleContent>
             </Collapsible>
         </div>

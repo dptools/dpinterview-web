@@ -15,7 +15,7 @@ import {
     NoSingleCombinedRow,
 } from '@/lib/types/status_summary';
 
-type SiteCounts = Record<NoSingleCombinedCategory, number> & { id: string; site: string; total: number };
+type SiteCounts = Record<NoSingleCombinedCategory, number> & { site: string; total: number };
 
 function countBySite(rows: NoSingleCombinedRow[]): SiteCounts[] {
     const bySite = new Map<string, SiteCounts>();
@@ -23,7 +23,6 @@ function countBySite(rows: NoSingleCombinedRow[]): SiteCounts[] {
         let counts = bySite.get(row.site);
         if (!counts) {
             counts = {
-                id: row.site,
                 site: row.site,
                 total: 0,
                 multiple_combined: 0,
@@ -89,7 +88,7 @@ export default function NoSingleCombinedIndex() {
             {!siteCounts ? (
                 <Typography level="body-sm" color="neutral">Loading data...</Typography>
             ) : (
-                <MuiDataGrid columns={COLUMNS} rows={siteCounts} height={600} pageSizeOptions={[50, 100]} />
+                <MuiDataGrid columns={COLUMNS} rows={siteCounts} getRowId={(row: SiteCounts) => row.site} height={600} pageSizeOptions={[50, 100]} />
             )}
         </div>
     );

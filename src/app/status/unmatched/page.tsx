@@ -15,14 +15,14 @@ import {
     UnmatchedRow,
 } from '@/lib/types/status_summary';
 
-type SiteCounts = Record<UnmatchedCategory, number> & { id: string; site: string; unmatched: number };
+type SiteCounts = Record<UnmatchedCategory, number> & { site: string; unmatched: number };
 
 function countBySite(rows: UnmatchedRow[]): SiteCounts[] {
     const bySite = new Map<string, SiteCounts>();
     for (const row of rows) {
         let counts = bySite.get(row.site);
         if (!counts) {
-            counts = { id: row.site, site: row.site, unmatched: 0, link_candidate: 0, other_type: 0, unparsed_file: 0, no_trace: 0 };
+            counts = { site: row.site, unmatched: 0, link_candidate: 0, other_type: 0, unparsed_file: 0, no_trace: 0 };
             bySite.set(row.site, counts);
         }
         counts.unmatched += 1;
@@ -79,7 +79,7 @@ export default function UnmatchedIndex() {
             {!siteCounts ? (
                 <Typography level="body-sm" color="neutral">Loading data...</Typography>
             ) : (
-                <MuiDataGrid columns={COLUMNS} rows={siteCounts} height={600} pageSizeOptions={[50, 100]} />
+                <MuiDataGrid columns={COLUMNS} rows={siteCounts} getRowId={(row: SiteCounts) => row.site} height={600} pageSizeOptions={[50, 100]} />
             )}
         </div>
     );

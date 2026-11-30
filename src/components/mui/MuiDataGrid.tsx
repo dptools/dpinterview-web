@@ -2,7 +2,7 @@
 // https://mui.com/x/react-data-grid/
 import * as React from 'react';
 import Box from '@mui/material/Box';
-import { DataGrid, GridColDef, GridToolbar } from '@mui/x-data-grid';
+import { DataGrid, DataGridProps, GridColDef, GridToolbar } from '@mui/x-data-grid';
 
 
 export type MuiDataGridProps = {
@@ -11,6 +11,7 @@ export type MuiDataGridProps = {
     pageSizeOptions: number[];
     height?: number;
     selectable?: boolean;
+    getRowId?: DataGridProps['getRowId'];
 };
 
 MuiDataGrid.defaultProps = {
@@ -34,6 +35,7 @@ export default function MuiDataGrid(props: MuiDataGridProps) {
             <DataGrid
             rows={props.rows}
             columns={props.columns}
+            getRowId={props.getRowId}
             initialState={{
                 pagination: {
                 paginationModel: {

@@ -71,11 +71,6 @@ export default function NoSingleCombinedSite({ params }: { params: Promise<{ stu
             .then((data: NoSingleCombinedRow[]) => setRows(data));
     }, [study_id]);
 
-    const gridRows = React.useMemo(
-        () => (rows ?? []).map((row) => ({ id: row.expected_name, ...row })),
-        [rows],
-    );
-
     return (
         <div className="container mx-auto p-4 space-y-6">
             <div>
@@ -96,8 +91,8 @@ export default function NoSingleCombinedSite({ params }: { params: Promise<{ stu
                 </div>
             ) : (
                 <>
-                    <AggregationSummary rows={gridRows} groupByOptions={GROUP_BY_OPTIONS} />
-                    <MuiDataGrid columns={COLUMNS} rows={gridRows} height={670} pageSizeOptions={[50, 100]} />
+                    <AggregationSummary rows={rows} groupByOptions={GROUP_BY_OPTIONS} />
+                    <MuiDataGrid columns={COLUMNS} rows={rows} getRowId={(row: NoSingleCombinedRow) => row.expected_name} height={670} pageSizeOptions={[50, 100]} />
                 </>
             )}
         </div>
