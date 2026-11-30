@@ -15,7 +15,7 @@ import {
 // Shared by every query here so they all agree on what counts as a match.
 const MATCH_CTES = `
 -- Staff-set runsheetIdentifier links (manual_qc holds one row per interview);
--- the QC form saves an unset identifier as '', which is not a link
+-- an unset identifier may be stored as '', which is not a link
 manual_link AS (
     SELECT nullif(mq.qc_data->>'runsheetIdentifier', '') AS expected_name, mq.qc_target_id AS interview_name
     FROM manual_qc mq
