@@ -131,6 +131,8 @@ export default function QcForm(
     function handleFormSubmit(values: z.infer<typeof formSchema>) {
         const body = {
             ...values,
+            // Each save replaces qc_data, so an omitted key clears any earlier link
+            runsheetIdentifier: values.runsheetIdentifier || undefined,
         }
 
         fetch(`/api/v2/interviews/${interviewName}/qc`, {
