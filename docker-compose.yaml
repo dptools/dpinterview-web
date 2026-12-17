@@ -1,0 +1,27 @@
+services:
+  dashboard:
+    build:
+      context: .
+    restart: always
+    shm_size: 128mb
+    environment:
+      PG_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@database:5432/dashboard
+    ports:
+      - "3000:3000"
+  database:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: dashboard
+    volumes:
+      - type: bind
+        source: ./scripts/schema.sql
+        target: /docker-entrypoint-initdb.d/schema.sql
+      - source: database_data
+        type: volume
+        target: /var/lib/postgresql/18/docker
+volumes:
+  database_data:
+
+
+

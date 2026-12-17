@@ -1,0 +1,62 @@
+name: release workflow
+on:
+  release:
+  pull_request:
+    branches:
+      - main
+    types:
+      - opened
+      - edited
+permissions:
+  id-token: write
+  contents: read
+  attestations: write
+jobs:
+  bake:
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@v4.1.4
+        if: ${{ github.event_name != 'pull_request' }}
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4.4.0
+        if: ${{ github.event_name != 'pull_request' }}
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4.4.1
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Docker meta
+        id: meta
+        uses: docker/metadata-action@v6.2.0
+        with:
+          images: |
+            ghcr.io/${{ github.repository }}
+          tags: |
+            type=ref,event=branch
+            type=ref,event=pr
+            type=semver,pattern={{version}}
+            type=sha
+          annotations: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=sha-${{ github.sha }}
+      - name: Build and push
+        id: build
+        uses: docker/bake-action@v7.5.0
+        with:
+          push: ${{ github.event_name != 'pull_request' }} # push when not a PR
+          files: |
+            ./docker-bake.hcl
+            cwd://${{ steps.meta.outputs.bake-file }}
+          targets: dashboard_ci
+      - name: Generate artifact attestation
+        uses: actions/attest@v4.2.2
+        if: ${{ github.event_name != 'pull_request' }}
+        with:
+          subject-name: ghcr.io/${{ github.repository }}
+          subject-digest: ${{ fromJSON(steps.build.outputs.metadata.dashboard_ci.containerimage.digest) }}
+          push-to-registry: true
+
