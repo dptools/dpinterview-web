@@ -5,7 +5,7 @@ group "default" {
 target "docker-metadata-action" {}
 
 target "_release" {
-  platforms = ["linux/amd64", "linux/arm64"]
+  platforms = ["linux/amd64"]
   attest = ["type=provenance,mode=max", "type=sbom"]
 }
 

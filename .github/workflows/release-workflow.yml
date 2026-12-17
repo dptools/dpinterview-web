@@ -3,7 +3,7 @@ on:
   release:
   pull_request:
     branches:
-      - main
+      - ampscz
     types:
       - opened
       - edited
