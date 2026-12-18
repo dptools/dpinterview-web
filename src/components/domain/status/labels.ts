@@ -53,3 +53,11 @@ export const NO_SINGLE_COMBINED_CATEGORY_DESCRIPTIONS: Record<NoSingleCombinedCa
     unrecognized_audio: "Audio files the crawler couldn't assign a role. If one is the combined recording, tag it on Unlabelled Audio.",
     no_audio: "The matched interview has no audio file, or every one is ignored. Follow up with the site.",
 };
+
+// The overview's grouping of the states, in bar order
+export const STATE_GROUPS: { label: string; states: readonly InterviewState[] }[] = [
+    { label: "Done", states: ["completed"] },
+    { label: "Sent", states: ["awaiting_transcribeme"] },
+    { label: "Pipeline work", states: ["pending", "failed_qc", "no_single_combined_audio", "unmatched", "stuck_transcribeme"] },
+    { label: "Upstream", states: ["upstream_issue"] },
+];

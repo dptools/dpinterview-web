@@ -41,3 +41,16 @@ export function countsBySite(rows: StatusRow[]): SiteStatusRow[] {
         ...sumCounts(rows.filter((row) => row.site === site)),
     }));
 }
+
+/**
+ * Expected interviews neither transcribed nor with TranscribeMe now.
+ *
+ * Args:
+ *     counts: Status counts of any grouping.
+ *
+ * Returns:
+ *     Expected count less completed and awaiting TranscribeMe.
+ */
+export function remaining(counts: Record<StatusCountField, number>): number {
+    return counts.expected - counts.completed - counts.awaiting_transcribeme;
+}
