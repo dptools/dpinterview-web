@@ -6,11 +6,13 @@
 export const INTERVIEW_STATES = [
     "completed",
     "awaiting_transcribeme",
-    "stuck_in_pipeline",
+    "audio_to_select",
     "failed_qc",
-    "no_single_combined_audio",
     "unmatched",
+    "tracks_to_combine",
+    "stuck_in_pipeline",
     "stuck_transcribeme",
+    "incomplete_recording",
     "upstream_issue",
 ] as const;
 

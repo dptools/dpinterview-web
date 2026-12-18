@@ -68,7 +68,9 @@ export default function NoSingleCombinedIndex({ rows }: { rows: NoSingleCombined
                 <Typography level="body-md" sx={{ mb: 2, maxWidth: '800px' }}>
                     Matched interviews that transcription can&apos;t take, because they have no one combined-audio
                     file. Audio QC hasn&apos;t run on these, so none of them failed it. Each interview takes the
-                    first category that applies, in the order below.
+                    first category that applies, in the order below. On the status page, Several combined and
+                    Unrecognized audio count as Audio to select, Separate tracks only as Tracks to combine, and One
+                    track only and No audio as Incomplete recording.
                 </Typography>
                 <dl className="grid grid-cols-[10rem_1fr] gap-x-4 gap-y-1 max-w-3xl text-sm">
                     {NO_SINGLE_COMBINED_CATEGORIES.map((category) => (

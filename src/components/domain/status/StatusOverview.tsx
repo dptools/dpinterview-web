@@ -145,8 +145,11 @@ export default function StatusOverview({ rows }: { rows: StatusRow[] }) {
     ];
 
     return (
-        <div className="space-y-6">
-            <OverallBar counts={columns[0].counts} />
+        // The table sets the width; the bar runs a little past it
+        <div className="w-fit space-y-6">
+            <div className="w-[110%]">
+                <OverallBar counts={columns[0].counts} />
+            </div>
             <StateTable columns={columns} />
         </div>
     );

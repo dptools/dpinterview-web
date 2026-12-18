@@ -114,7 +114,7 @@ unmatched_category AS (
 `;
 
 // One state per runsheet-expected interview. First matching state wins:
-// unmatched / upstream_issue > completed > failed_qc > awaiting / stuck at TranscribeMe > no_single_combined_audio > stuck_in_pipeline.
+// unmatched / upstream_issue > completed > failed_qc > awaiting / stuck at TranscribeMe > audio states > stuck_in_pipeline.
 // Shared by the site summary and the no-single-combined-audio breakdown so their counts agree.
 const STATE_CTES = `
 ${MATCH_CTES},
@@ -186,6 +186,7 @@ stage AS (
 state AS (
     SELECT
         stage.*,
+        ac.audio_category,
         CASE
             WHEN stage.interview_name IS NULL AND uc.category = 'upstream_issue' THEN 'upstream_issue'
             WHEN stage.interview_name IS NULL THEN 'unmatched'
@@ -194,12 +195,25 @@ state AS (
             -- Measured once (2026-12-18): unreturned pushes are either <60 days or >180 days old
             WHEN newest_unreturned_push > now() - interval '60 days' THEN 'awaiting_transcribeme'
             WHEN newest_unreturned_push IS NOT NULL THEN 'stuck_transcribeme'
-            -- The QC runner only takes an interview with exactly one combined file
-            WHEN n_combined_audio <> 1 THEN 'no_single_combined_audio'
+            WHEN ac.audio_category IN ('multiple_combined', 'unrecognized_audio') THEN 'audio_to_select'
+            WHEN ac.audio_category = 'separate_tracks' THEN 'tracks_to_combine'
+            WHEN ac.audio_category IS NOT NULL THEN 'incomplete_recording'
             ELSE 'stuck_in_pipeline'
         END AS state,
         n_candidates > 1 AS ambiguous
     FROM stage
+    -- The QC runner only takes an interview with exactly one combined file; otherwise, the audio it does have.
+    -- First match wins: multiple_combined > separate_tracks > one_track > unrecognized_audio > no_audio.
+    CROSS JOIN LATERAL (
+        SELECT CASE
+            WHEN n_combined_audio = 1 THEN NULL
+            WHEN n_combined_audio > 1 THEN 'multiple_combined'
+            WHEN n_participant_audio > 0 AND n_interviewer_audio > 0 THEN 'separate_tracks'
+            WHEN n_participant_audio > 0 OR n_interviewer_audio > 0 THEN 'one_track'
+            WHEN n_audio > 0 THEN 'unrecognized_audio'
+            ELSE 'no_audio'
+        END AS audio_category
+    ) ac
     LEFT JOIN unmatched_category uc ON uc.interview_name = stage.expected_name
 )
 `;
@@ -221,7 +235,9 @@ site_state AS (
         count(*) FILTER (WHERE state = 'failed_qc')::int AS failed_qc,
         count(*) FILTER (WHERE state = 'unmatched')::int AS unmatched,
         count(*) FILTER (WHERE state = 'upstream_issue')::int AS upstream_issue,
-        count(*) FILTER (WHERE state = 'no_single_combined_audio')::int AS no_single_combined_audio,
+        count(*) FILTER (WHERE state = 'audio_to_select')::int AS audio_to_select,
+        count(*) FILTER (WHERE state = 'tracks_to_combine')::int AS tracks_to_combine,
+        count(*) FILTER (WHERE state = 'incomplete_recording')::int AS incomplete_recording,
         count(*) FILTER (WHERE ambiguous)::int AS ambiguous_match,
         count(*) FILTER (WHERE manual_match)::int AS manually_matched
     FROM state
@@ -289,7 +305,9 @@ SELECT
     coalesce(ss.failed_qc, 0) AS failed_qc,
     coalesce(ss.unmatched, 0) AS unmatched,
     coalesce(ss.upstream_issue, 0) AS upstream_issue,
-    coalesce(ss.no_single_combined_audio, 0) AS no_single_combined_audio,
+    coalesce(ss.audio_to_select, 0) AS audio_to_select,
+    coalesce(ss.tracks_to_combine, 0) AS tracks_to_combine,
+    coalesce(ss.incomplete_recording, 0) AS incomplete_recording,
     coalesce(dm.declared_missing, 0) AS declared_missing,
     coalesce(nr.no_runsheet, 0) AS no_runsheet,
     coalesce(nu.not_uploaded, 0) AS not_uploaded,
@@ -324,8 +342,7 @@ WHERE $1::text IS NULL OR study_id = $1
 ORDER BY study_id, subject_id, expected_interview_day
 `;
 
-// Each expected interview without a single combined-audio file, categorized by the audio it does have.
-// First match wins: multiple_combined > separate_tracks > one_track > unrecognized_audio > no_audio.
+// Each expected interview held up by its audio files (the three audio states), by the audio it does have.
 // $1 optionally restricts to one site.
 const NO_SINGLE_COMBINED_QUERY = `
 WITH
@@ -336,19 +353,13 @@ SELECT
     study_id AS site,
     subject_id,
     interview_type,
-    CASE
-        WHEN n_combined_audio > 1 THEN 'multiple_combined'
-        WHEN n_participant_audio > 0 AND n_interviewer_audio > 0 THEN 'separate_tracks'
-        WHEN n_participant_audio > 0 OR n_interviewer_audio > 0 THEN 'one_track'
-        WHEN n_audio > 0 THEN 'unrecognized_audio'
-        ELSE 'no_audio'
-    END AS category,
+    audio_category AS category,
     n_combined_audio::int,
     n_participant_audio::int,
     n_interviewer_audio::int,
     n_audio::int
 FROM state
-WHERE state = 'no_single_combined_audio'
+WHERE state IN ('audio_to_select', 'tracks_to_combine', 'incomplete_recording')
     AND ($1::text IS NULL OR study_id = $1)
 ORDER BY study_id, subject_id, interview_name
 `;
