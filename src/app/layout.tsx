@@ -37,7 +37,7 @@ export default function RootLayout({
       >
         <SidebarProvider>
           <AppSidebar aria-label={"sidebar"}/>
-          <SidebarInset>
+          <SidebarInset className="min-w-0">
             <AppHeader />
             {/* <ThemeRegistry options={{ key: 'joy' }}> */}
             {children}
