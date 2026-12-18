@@ -6,7 +6,6 @@ let config: PoolConfig | undefined;
 if(process.env.PG_URL){
     // Using a 'postgres://' URI
     const connectionString = process.env.PG_URL
-    console.debug("Got \"PG_URL\" %s", connectionString)
     config = {connectionString}
 } else if (process.env.PG_user && process.env.PG_host && process.env.PG_database && process.env.PG_password) {
     console.warn("Using non-standard environment variable config")

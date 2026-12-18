@@ -1,4 +1,5 @@
 "use client"
+import {config} from "@/config";
 // Reference:
 // https://ui.shadcn.com/blocks/sidebar
 import * as React from "react"
@@ -188,7 +189,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                                 </div>
                                 <div className="flex flex-col gap-0.5 leading-none">
                                     <span className="font-semibold">AV QC Portal</span>
-                                    <span className="">v0.2.0</span>
+                                    <span className="">v{ config.version }</span>
                                 </div>
                             </Link>
                         </SidebarMenuButton>

@@ -8,5 +8,6 @@ namespace NodeJS {
         PG_database?: string
         PG_password?: string
         PG_port?: string
+        FILE_BASE_URL?: string
     }
 }
