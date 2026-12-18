@@ -42,11 +42,83 @@ candidates AS (
 )
 `;
 
+// Each runsheet entry with no match, categorized by the action that would resolve it.
+// First match wins: link_candidate > other_type > unparsed_file > upstream_issue.
+// Shared by the site summary (which splits upstream_issue into its own state) and the breakdown.
+const UNMATCHED_CTES = `
+unmatched AS (
+    SELECT e.*
+    FROM expected_interviews e
+    WHERE NOT EXISTS (SELECT 1 FROM candidates c WHERE c.expected_name = e.interview_name)
+),
+-- Imported interviews no runsheet entry has claimed, with their first day
+unclaimed AS (
+    SELECT i.interview_name, i.study_id, i.subject_id, i.interview_type, min(ip.interview_day) AS interview_day
+    FROM interviews i
+    JOIN interview_parts ip ON ip.interview_name = i.interview_name
+    WHERE NOT EXISTS (SELECT 1 FROM candidates c WHERE c.interview_name = i.interview_name)
+    GROUP BY i.interview_name, i.study_id, i.subject_id, i.interview_type
+),
+evidence AS (
+    SELECT
+        u.*,
+        same_type.interview_name AS same_type_interview,
+        same_type.offset_days AS same_type_offset,
+        other_type.interview_name AS other_type_interview,
+        other_type.offset_days AS other_type_offset,
+        EXISTS (
+            SELECT 1 FROM pipeline_ledger.pipeline_failures pf
+            WHERE pf.pf_study_id = u.study_id AND pf.pf_subject_id = u.subject_id
+                AND NOT pf.pf_resolved AND pf.pf_error_code IN ('datetime_parse', 'loose_file')
+        ) AS has_unparsed_file
+    FROM unmatched u
+    -- Same-type unclaimed interview, only where this entry is its nearest runsheet entry of that type
+    LEFT JOIN LATERAL (
+        SELECT x.interview_name, abs(x.interview_day - u.expected_interview_day) AS offset_days
+        FROM unclaimed x
+        WHERE x.study_id = u.study_id AND x.subject_id = u.subject_id
+            AND x.interview_type = u.expected_interview_type
+            AND NOT EXISTS (
+                SELECT 1 FROM expected_interviews e2
+                WHERE e2.study_id = x.study_id AND e2.subject_id = x.subject_id
+                    AND e2.expected_interview_type = x.interview_type
+                    AND e2.interview_name <> u.interview_name
+                    AND abs(e2.expected_interview_day - x.interview_day)
+                        < abs(u.expected_interview_day - x.interview_day)
+            )
+        ORDER BY offset_days
+        LIMIT 1
+    ) same_type ON TRUE
+    -- Other-type unclaimed interview within the ±10-day window: likely a mislabelled type
+    LEFT JOIN LATERAL (
+        SELECT x.interview_name, abs(x.interview_day - u.expected_interview_day) AS offset_days
+        FROM unclaimed x
+        WHERE x.study_id = u.study_id AND x.subject_id = u.subject_id
+            AND x.interview_type <> u.expected_interview_type
+            AND abs(x.interview_day - u.expected_interview_day) <= 10
+        ORDER BY offset_days
+        LIMIT 1
+    ) other_type ON TRUE
+),
+unmatched_category AS (
+    SELECT
+        evidence.*,
+        CASE
+            WHEN same_type_interview IS NOT NULL THEN 'link_candidate'
+            WHEN other_type_interview IS NOT NULL THEN 'other_type'
+            WHEN has_unparsed_file THEN 'unparsed_file'
+            ELSE 'upstream_issue'
+        END AS category
+    FROM evidence
+)
+`;
+
 // One state per runsheet-expected interview. First matching state wins:
-// unmatched > completed > failed_qc > awaiting_transcribeme > no_single_combined_audio > pending.
+// unmatched / upstream_issue > completed > failed_qc > awaiting_transcribeme > no_single_combined_audio > pending.
 // Shared by the site summary and the no-single-combined-audio breakdown so their counts agree.
 const STATE_CTES = `
 ${MATCH_CTES},
+${UNMATCHED_CTES},
 matched AS (
     SELECT
         e.interview_name AS expected_name,
@@ -115,7 +187,8 @@ state AS (
     SELECT
         stage.*,
         CASE
-            WHEN interview_name IS NULL THEN 'unmatched'
+            WHEN stage.interview_name IS NULL AND uc.category = 'upstream_issue' THEN 'upstream_issue'
+            WHEN stage.interview_name IS NULL THEN 'unmatched'
             WHEN transcript_imported THEN 'completed'
             WHEN audio_failed_qc THEN 'failed_qc'
             WHEN awaiting_transcribeme THEN 'awaiting_transcribeme'
@@ -125,6 +198,7 @@ state AS (
         END AS state,
         n_candidates > 1 AS ambiguous
     FROM stage
+    LEFT JOIN unmatched_category uc ON uc.interview_name = stage.expected_name
 )
 `;
 
@@ -142,6 +216,7 @@ site_state AS (
         count(*) FILTER (WHERE state = 'pending')::int AS pending,
         count(*) FILTER (WHERE state = 'failed_qc')::int AS failed_qc,
         count(*) FILTER (WHERE state = 'unmatched')::int AS unmatched,
+        count(*) FILTER (WHERE state = 'upstream_issue')::int AS upstream_issue,
         count(*) FILTER (WHERE state = 'no_single_combined_audio')::int AS no_single_combined_audio,
         count(*) FILTER (WHERE ambiguous)::int AS ambiguous_match,
         count(*) FILTER (WHERE manual_match)::int AS manually_matched
@@ -201,6 +276,7 @@ SELECT
     coalesce(ss.pending, 0) AS pending,
     coalesce(ss.failed_qc, 0) AS failed_qc,
     coalesce(ss.unmatched, 0) AS unmatched,
+    coalesce(ss.upstream_issue, 0) AS upstream_issue,
     coalesce(ss.no_single_combined_audio, 0) AS no_single_combined_audio,
     coalesce(dm.declared_missing, 0) AS declared_missing,
     coalesce(nr.no_runsheet, 0) AS no_runsheet,
@@ -215,68 +291,11 @@ LEFT JOIN no_runsheet nr USING (study_id)
 ORDER BY s.study_id
 `;
 
-// Each unmatched runsheet entry, categorized by the action that would resolve it.
-// First match wins: link_candidate > other_type > unparsed_file > no_trace.
 // $1 optionally restricts to one site.
 const UNMATCHED_QUERY = `
 WITH
 ${MATCH_CTES},
-unmatched AS (
-    SELECT e.*
-    FROM expected_interviews e
-    WHERE NOT EXISTS (SELECT 1 FROM candidates c WHERE c.expected_name = e.interview_name)
-        AND ($1::text IS NULL OR e.study_id = $1)
-),
--- Imported interviews no runsheet entry has claimed, with their first day
-unclaimed AS (
-    SELECT i.interview_name, i.study_id, i.subject_id, i.interview_type, min(ip.interview_day) AS interview_day
-    FROM interviews i
-    JOIN interview_parts ip ON ip.interview_name = i.interview_name
-    WHERE NOT EXISTS (SELECT 1 FROM candidates c WHERE c.interview_name = i.interview_name)
-        AND ($1::text IS NULL OR i.study_id = $1)
-    GROUP BY i.interview_name, i.study_id, i.subject_id, i.interview_type
-),
-evidence AS (
-    SELECT
-        u.*,
-        same_type.interview_name AS same_type_interview,
-        same_type.offset_days AS same_type_offset,
-        other_type.interview_name AS other_type_interview,
-        other_type.offset_days AS other_type_offset,
-        EXISTS (
-            SELECT 1 FROM pipeline_ledger.pipeline_failures pf
-            WHERE pf.pf_study_id = u.study_id AND pf.pf_subject_id = u.subject_id
-                AND NOT pf.pf_resolved AND pf.pf_error_code IN ('datetime_parse', 'loose_file')
-        ) AS has_unparsed_file
-    FROM unmatched u
-    -- Same-type unclaimed interview, only where this entry is its nearest runsheet entry of that type
-    LEFT JOIN LATERAL (
-        SELECT x.interview_name, abs(x.interview_day - u.expected_interview_day) AS offset_days
-        FROM unclaimed x
-        WHERE x.study_id = u.study_id AND x.subject_id = u.subject_id
-            AND x.interview_type = u.expected_interview_type
-            AND NOT EXISTS (
-                SELECT 1 FROM expected_interviews e2
-                WHERE e2.study_id = x.study_id AND e2.subject_id = x.subject_id
-                    AND e2.expected_interview_type = x.interview_type
-                    AND e2.interview_name <> u.interview_name
-                    AND abs(e2.expected_interview_day - x.interview_day)
-                        < abs(u.expected_interview_day - x.interview_day)
-            )
-        ORDER BY offset_days
-        LIMIT 1
-    ) same_type ON TRUE
-    -- Other-type unclaimed interview within the ±10-day window: likely a mislabelled type
-    LEFT JOIN LATERAL (
-        SELECT x.interview_name, abs(x.interview_day - u.expected_interview_day) AS offset_days
-        FROM unclaimed x
-        WHERE x.study_id = u.study_id AND x.subject_id = u.subject_id
-            AND x.interview_type <> u.expected_interview_type
-            AND abs(x.interview_day - u.expected_interview_day) <= 10
-        ORDER BY offset_days
-        LIMIT 1
-    ) other_type ON TRUE
-)
+${UNMATCHED_CTES}
 SELECT
     interview_name AS expected_name,
     study_id AS site,
@@ -285,15 +304,11 @@ SELECT
     event_name,
     expected_interview_date::date::text AS expected_date,
     expected_interview_day AS expected_day,
-    CASE
-        WHEN same_type_interview IS NOT NULL THEN 'link_candidate'
-        WHEN other_type_interview IS NOT NULL THEN 'other_type'
-        WHEN has_unparsed_file THEN 'unparsed_file'
-        ELSE 'no_trace'
-    END AS category,
+    category,
     coalesce(same_type_interview, other_type_interview) AS candidate_interview,
     coalesce(same_type_offset, other_type_offset)::int AS candidate_offset_days
-FROM evidence
+FROM unmatched_category
+WHERE $1::text IS NULL OR study_id = $1
 ORDER BY study_id, subject_id, expected_interview_day
 `;
 

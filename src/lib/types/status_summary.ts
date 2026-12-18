@@ -8,6 +8,7 @@ export const INTERVIEW_STATES = [
     "pending",
     "failed_qc",
     "unmatched",
+    "upstream_issue",
     "no_single_combined_audio",
 ] as const;
 
@@ -31,12 +32,13 @@ export interface SiteJournalRow {
     subjects_with_journals: number;
 }
 
-// Unmatched runsheet entries, by the action that would resolve them
+// Runsheet entries with no matched recording (the unmatched and upstream_issue states),
+// by the action that would resolve them
 export const UNMATCHED_CATEGORIES = [
     "link_candidate",
     "other_type",
     "unparsed_file",
-    "no_trace",
+    "upstream_issue",
 ] as const;
 
 export type UnmatchedCategory = (typeof UNMATCHED_CATEGORIES)[number];

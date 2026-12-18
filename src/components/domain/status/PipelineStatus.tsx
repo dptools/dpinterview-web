@@ -69,7 +69,7 @@ function StateDefinitions() {
                 </dl>
                 <Typography level="body-xs" sx={{ mt: 2, color: 'text.tertiary', maxWidth: '800px' }}>
                     An interview meeting several descriptions is counted once, in the first that applies:
-                    unmatched, completed, failed QC, awaiting TranscribeMe, no single combined audio, pending.
+                    unmatched or upstream issue, completed, failed QC, awaiting TranscribeMe, no single combined audio, pending.
                 </Typography>
             </CollapsibleContent>
         </Collapsible>
@@ -173,6 +173,7 @@ export default function PipelineStatus({ summary }: { summary: StatusSummary }) 
                         note={`${completed.toLocaleString()} of ${expected.toLocaleString()} expected`}
                     />
                     <StatTile label="Unmatched" value={sumBy(sites, (row) => row.unmatched).toLocaleString()} note="By resolution action →" href="/status/unmatched" />
+                    <StatTile label="Upstream issue" value={sumBy(sites, (row) => row.upstream_issue).toLocaleString()} note="By site and subject →" href="/status/unmatched" />
                     <StatTile
                         label="No single combined audio"
                         value={sumBy(sites, (row) => row.no_single_combined_audio).toLocaleString()}
