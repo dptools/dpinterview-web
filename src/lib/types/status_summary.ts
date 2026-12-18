@@ -6,7 +6,7 @@
 export const INTERVIEW_STATES = [
     "completed",
     "awaiting_transcribeme",
-    "pending",
+    "stuck_in_pipeline",
     "failed_qc",
     "no_single_combined_audio",
     "unmatched",

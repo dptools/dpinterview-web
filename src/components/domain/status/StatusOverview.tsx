@@ -14,7 +14,7 @@ type Counts = Record<StatusCountField, number>;
 // Where each state's interviews are listed
 const STATE_LINKS: Partial<Record<InterviewState, string>> = {
     awaiting_transcribeme: '/issues/awaitingVendorTranscription',
-    pending: '/issues/pendingTranscriptionPush',
+    stuck_in_pipeline: '/issues/pendingTranscriptionPush',
     failed_qc: '/issues/audioQcFailed',
     no_single_combined_audio: '/status/noSingleCombined',
     unmatched: '/status/unmatched',

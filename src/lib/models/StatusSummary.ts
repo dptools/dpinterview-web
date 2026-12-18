@@ -114,7 +114,7 @@ unmatched_category AS (
 `;
 
 // One state per runsheet-expected interview. First matching state wins:
-// unmatched / upstream_issue > completed > failed_qc > awaiting / stuck at TranscribeMe > no_single_combined_audio > pending.
+// unmatched / upstream_issue > completed > failed_qc > awaiting / stuck at TranscribeMe > no_single_combined_audio > stuck_in_pipeline.
 // Shared by the site summary and the no-single-combined-audio breakdown so their counts agree.
 const STATE_CTES = `
 ${MATCH_CTES},
@@ -196,7 +196,7 @@ state AS (
             WHEN newest_unreturned_push IS NOT NULL THEN 'stuck_transcribeme'
             -- The QC runner only takes an interview with exactly one combined file
             WHEN n_combined_audio <> 1 THEN 'no_single_combined_audio'
-            ELSE 'pending'
+            ELSE 'stuck_in_pipeline'
         END AS state,
         n_candidates > 1 AS ambiguous
     FROM stage
@@ -217,7 +217,7 @@ site_state AS (
         count(*) FILTER (WHERE state = 'completed')::int AS completed,
         count(*) FILTER (WHERE state = 'awaiting_transcribeme')::int AS awaiting_transcribeme,
         count(*) FILTER (WHERE state = 'stuck_transcribeme')::int AS stuck_transcribeme,
-        count(*) FILTER (WHERE state = 'pending')::int AS pending,
+        count(*) FILTER (WHERE state = 'stuck_in_pipeline')::int AS stuck_in_pipeline,
         count(*) FILTER (WHERE state = 'failed_qc')::int AS failed_qc,
         count(*) FILTER (WHERE state = 'unmatched')::int AS unmatched,
         count(*) FILTER (WHERE state = 'upstream_issue')::int AS upstream_issue,
@@ -285,7 +285,7 @@ SELECT
     coalesce(ss.completed, 0) AS completed,
     coalesce(ss.awaiting_transcribeme, 0) AS awaiting_transcribeme,
     coalesce(ss.stuck_transcribeme, 0) AS stuck_transcribeme,
-    coalesce(ss.pending, 0) AS pending,
+    coalesce(ss.stuck_in_pipeline, 0) AS stuck_in_pipeline,
     coalesce(ss.failed_qc, 0) AS failed_qc,
     coalesce(ss.unmatched, 0) AS unmatched,
     coalesce(ss.upstream_issue, 0) AS upstream_issue,

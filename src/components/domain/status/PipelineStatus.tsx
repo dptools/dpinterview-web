@@ -65,7 +65,7 @@ function StateDefinitions() {
                 </dl>
                 <Typography level="body-xs" sx={{ mt: 2, color: 'text.tertiary', maxWidth: '800px' }}>
                     An interview meeting several descriptions is counted once, in the first that applies:
-                    unmatched or upstream issue, completed, failed QC, awaiting or stuck at TranscribeMe, no single combined audio, pending.
+                    unmatched or upstream issue, completed, failed QC, awaiting or stuck at TranscribeMe, no single combined audio, stuck in pipeline.
                 </Typography>
             </CollapsibleContent>
         </Collapsible>

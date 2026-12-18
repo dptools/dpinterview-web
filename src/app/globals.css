@@ -48,7 +48,7 @@
      no_single_combined_audio is a neutral, validated against the rest */
   --state-completed: #2a78d6;
   --state-awaiting_transcribeme: #eb6834;
-  --state-pending: #1baf7a;
+  --state-stuck_in_pipeline: #1baf7a;
   --state-failed_qc: #eda100;
   --state-unmatched: #e87ba4;
   --state-stuck_transcribeme: #008a17;
@@ -91,7 +91,7 @@
 .dark {
   --state-completed: #3987e5;
   --state-awaiting_transcribeme: #d95926;
-  --state-pending: #199e70;
+  --state-stuck_in_pipeline: #199e70;
   --state-failed_qc: #c98500;
   --state-unmatched: #d55181;
   --state-stuck_transcribeme: #0aac23;
