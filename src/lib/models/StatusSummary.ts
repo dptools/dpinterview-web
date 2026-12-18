@@ -5,7 +5,7 @@ import { getConnection } from "@/lib/db";
 import {
     NewestRecordings,
     SiteJournalRow,
-    SiteStatusRow,
+    StatusRow,
     StatusSummary as StatusSummaryData,
     NoSingleCombinedRow,
     UnmatchedRow,
@@ -114,7 +114,7 @@ unmatched_category AS (
 `;
 
 // One state per runsheet-expected interview. First matching state wins:
-// unmatched / upstream_issue > completed > failed_qc > awaiting_transcribeme > no_single_combined_audio > pending.
+// unmatched / upstream_issue > completed > failed_qc > awaiting / stuck at TranscribeMe > no_single_combined_audio > pending.
 // Shared by the site summary and the no-single-combined-audio breakdown so their counts agree.
 const STATE_CTES = `
 ${MATCH_CTES},
@@ -156,8 +156,8 @@ stage AS (
                 AND aqc.aqc_passed IS FALSE
                 AND NOT coalesce(aqc.aqc_override, FALSE)
         ) AS audio_failed_qc,
-        EXISTS (
-            SELECT 1
+        (
+            SELECT max(tp.sftp_upload_timestamp)
             FROM interview_file f
             JOIN transcribeme.wav_conversion wc ON wc.wc_source_path = f.interview_file
             JOIN transcribeme.transcribeme_push tp ON tp.transcription_source_path = wc.wc_destination_path
@@ -166,7 +166,7 @@ stage AS (
                     SELECT 1 FROM transcribeme.transcribeme_pull pull
                     WHERE pull.transcription_destination_path = tp.transcription_destination_path
                 )
-        ) AS awaiting_transcribeme
+        ) AS newest_unreturned_push
     FROM matched m
     -- Audio files by crawler role, primary non-duplicate parts only (as 21_qc_interview_audio)
     CROSS JOIN LATERAL (
@@ -191,7 +191,9 @@ state AS (
             WHEN stage.interview_name IS NULL THEN 'unmatched'
             WHEN transcript_imported THEN 'completed'
             WHEN audio_failed_qc THEN 'failed_qc'
-            WHEN awaiting_transcribeme THEN 'awaiting_transcribeme'
+            -- Measured once (2026-12-18): unreturned pushes are either <60 days or >180 days old
+            WHEN newest_unreturned_push > now() - interval '60 days' THEN 'awaiting_transcribeme'
+            WHEN newest_unreturned_push IS NOT NULL THEN 'stuck_transcribeme'
             -- The QC runner only takes an interview with exactly one combined file
             WHEN n_combined_audio <> 1 THEN 'no_single_combined_audio'
             ELSE 'pending'
@@ -202,17 +204,19 @@ state AS (
 )
 `;
 
-// Runsheets marked missing and interviews no runsheet claims are counted per
-// site but kept out of `expected`, so they never move the completion rate.
-const SITE_STATUS_QUERY = `
+// Runsheets marked missing and interviews no runsheet claims are counted per site
+// and type but kept out of `expected`, so they never move the completion rate.
+const STATUS_QUERY = `
 WITH
 ${STATE_CTES},
 site_state AS (
     SELECT
         study_id,
+        interview_type,
         count(*)::int AS expected,
         count(*) FILTER (WHERE state = 'completed')::int AS completed,
         count(*) FILTER (WHERE state = 'awaiting_transcribeme')::int AS awaiting_transcribeme,
+        count(*) FILTER (WHERE state = 'stuck_transcribeme')::int AS stuck_transcribeme,
         count(*) FILTER (WHERE state = 'pending')::int AS pending,
         count(*) FILTER (WHERE state = 'failed_qc')::int AS failed_qc,
         count(*) FILTER (WHERE state = 'unmatched')::int AS unmatched,
@@ -221,33 +225,39 @@ site_state AS (
         count(*) FILTER (WHERE ambiguous)::int AS ambiguous_match,
         count(*) FILTER (WHERE manual_match)::int AS manually_matched
     FROM state
-    GROUP BY study_id
+    GROUP BY study_id, interview_type
+),
+-- Interview type and field prefix of each runsheet form (as 8_import_expected_interviews)
+runsheet AS (
+    SELECT fd.study_id, f.interview_type, f.prefix, fd.form_data
+    FROM form_data fd
+    CROSS JOIN LATERAL (
+        SELECT
+            CASE fd.form_name WHEN 'speech_sampling_run_sheet' THEN 'open' ELSE 'psychs' END AS interview_type,
+            CASE fd.form_name WHEN 'speech_sampling_run_sheet' THEN 'chrspeech' ELSE 'chrpsychs_av' END AS prefix
+    ) f
+    WHERE fd.form_name IN ('speech_sampling_run_sheet', 'psychs_av_recording_run_sheet')
 ),
 declared_missing AS (
-    SELECT study_id, count(*)::int AS declared_missing
-    FROM form_data
-    WHERE (form_name = 'speech_sampling_run_sheet' AND form_data->>'chrspeech_missing' = '1')
-        OR (form_name = 'psychs_av_recording_run_sheet' AND form_data->>'chrpsychs_av_missing' = '1')
-    GROUP BY study_id
+    SELECT study_id, interview_type, count(*)::int AS declared_missing
+    FROM runsheet
+    WHERE form_data->>(prefix || '_missing') = '1'
+    GROUP BY study_id, interview_type
 ),
 -- Runsheets neither declared missing nor expected (see 8_import_expected_interviews): upload not confirmed, or no date
 not_uploaded AS (
-    SELECT study_id, count(*)::int AS not_uploaded
-    FROM form_data
-    CROSS JOIN LATERAL (
-        SELECT CASE form_name WHEN 'speech_sampling_run_sheet' THEN 'chrspeech' ELSE 'chrpsychs_av' END AS prefix
-    ) f
-    WHERE form_name IN ('speech_sampling_run_sheet', 'psychs_av_recording_run_sheet')
-        AND coalesce(form_data->>(f.prefix || '_missing'), '') <> '1'
+    SELECT study_id, interview_type, count(*)::int AS not_uploaded
+    FROM runsheet
+    WHERE coalesce(form_data->>(prefix || '_missing'), '') <> '1'
         AND NOT (
-            coalesce(form_data->>(f.prefix || '_upload') = '1', FALSE)
-            AND form_data->>(f.prefix || '_interview_date') IS NOT NULL
+            coalesce(form_data->>(prefix || '_upload') = '1', FALSE)
+            AND form_data->>(prefix || '_interview_date') IS NOT NULL
         )
-    GROUP BY study_id
+    GROUP BY study_id, interview_type
 ),
 -- Imported interviews no runsheet claims (same rule as /issues/noRunsheet)
 no_runsheet AS (
-    SELECT i.study_id, count(*)::int AS no_runsheet
+    SELECT i.study_id, i.interview_type, count(*)::int AS no_runsheet
     FROM interviews i
     WHERE NOT EXISTS (
             SELECT 1
@@ -260,19 +270,21 @@ no_runsheet AS (
             WHERE ip.interview_name = i.interview_name
         )
         AND NOT EXISTS (SELECT 1 FROM manual_link ml WHERE ml.interview_name = i.interview_name)
-    GROUP BY i.study_id
+    GROUP BY i.study_id, i.interview_type
 ),
-sites AS (
-    SELECT study_id FROM site_state
-    UNION SELECT study_id FROM declared_missing
-    UNION SELECT study_id FROM no_runsheet
-    UNION SELECT study_id FROM not_uploaded
+groups AS (
+    SELECT study_id, interview_type FROM site_state
+    UNION SELECT study_id, interview_type FROM declared_missing
+    UNION SELECT study_id, interview_type FROM no_runsheet
+    UNION SELECT study_id, interview_type FROM not_uploaded
 )
 SELECT
     s.study_id AS site,
+    s.interview_type,
     coalesce(ss.expected, 0) AS expected,
     coalesce(ss.completed, 0) AS completed,
     coalesce(ss.awaiting_transcribeme, 0) AS awaiting_transcribeme,
+    coalesce(ss.stuck_transcribeme, 0) AS stuck_transcribeme,
     coalesce(ss.pending, 0) AS pending,
     coalesce(ss.failed_qc, 0) AS failed_qc,
     coalesce(ss.unmatched, 0) AS unmatched,
@@ -283,12 +295,12 @@ SELECT
     coalesce(nu.not_uploaded, 0) AS not_uploaded,
     coalesce(ss.ambiguous_match, 0) AS ambiguous_match,
     coalesce(ss.manually_matched, 0) AS manually_matched
-FROM sites s
-LEFT JOIN site_state ss USING (study_id)
-LEFT JOIN declared_missing dm USING (study_id)
-LEFT JOIN not_uploaded nu USING (study_id)
-LEFT JOIN no_runsheet nr USING (study_id)
-ORDER BY s.study_id
+FROM groups s
+LEFT JOIN site_state ss USING (study_id, interview_type)
+LEFT JOIN declared_missing dm USING (study_id, interview_type)
+LEFT JOIN not_uploaded nu USING (study_id, interview_type)
+LEFT JOIN no_runsheet nr USING (study_id, interview_type)
+ORDER BY s.study_id, s.interview_type
 `;
 
 // $1 optionally restricts to one site.
@@ -367,14 +379,14 @@ export class StatusSummary {
         async (): Promise<StatusSummaryData> => {
             const connection = getConnection();
 
-            const [sitesResult, journalsResult, newestResult] = await Promise.all([
-                connection.query<SiteStatusRow>(SITE_STATUS_QUERY),
+            const [statusResult, journalsResult, newestResult] = await Promise.all([
+                connection.query<StatusRow>(STATUS_QUERY),
                 connection.query<SiteJournalRow>(SITE_JOURNAL_QUERY),
                 connection.query<NewestRecordings>(NEWEST_RECORDINGS_QUERY),
             ]);
 
             return {
-                sites: sitesResult.rows,
+                rows: statusResult.rows,
                 journals: journalsResult.rows,
                 newest_recordings: newestResult.rows[0],
             };

@@ -11,11 +11,8 @@ import MuiDataGrid from '@/components/mui/MuiDataGrid';
 import SiteStatusChart, { completionRate } from '@/components/domain/SiteStatusChart';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { INTERVIEW_STATE_DESCRIPTIONS, INTERVIEW_STATE_LABELS } from '@/components/domain/status/labels';
-import {
-    INTERVIEW_STATES,
-    SiteStatusRow,
-    StatusSummary,
-} from '@/lib/types/status_summary';
+import { countsBySite, SiteStatusRow } from '@/components/domain/status/counts';
+import { INTERVIEW_STATES, StatusSummary } from '@/lib/types/status_summary';
 
 function sumBy<T>(rows: T[], pick: (row: T) => number): number {
     return rows.reduce((total, row) => total + pick(row), 0);
@@ -69,7 +66,7 @@ function StateDefinitions() {
                 </dl>
                 <Typography level="body-xs" sx={{ mt: 2, color: 'text.tertiary', maxWidth: '800px' }}>
                     An interview meeting several descriptions is counted once, in the first that applies:
-                    unmatched or upstream issue, completed, failed QC, awaiting TranscribeMe, no single combined audio, pending.
+                    unmatched or upstream issue, completed, failed QC, awaiting or stuck at TranscribeMe, no single combined audio, pending.
                 </Typography>
             </CollapsibleContent>
         </Collapsible>
@@ -136,11 +133,11 @@ function AppendixGroup({ title, counts, sites }: {
 
 export default function PipelineStatus({ summary }: { summary: StatusSummary }) {
     // Lowest completion first, so the sites needing attention lead
+    const sites = useMemo(() => countsBySite(summary.rows), [summary]);
     const sortedSites = useMemo(() => {
-        return [...summary.sites].sort((a, b) => (completionRate(a) ?? 2) - (completionRate(b) ?? 2));
-    }, [summary]);
+        return [...sites].sort((a, b) => (completionRate(a) ?? 2) - (completionRate(b) ?? 2));
+    }, [sites]);
 
-    const sites = summary.sites;
     const expected = sumBy(sites, (row) => row.expected);
     const completed = sumBy(sites, (row) => row.completed);
     const journals = sumBy(summary.journals, (row) => row.journals);

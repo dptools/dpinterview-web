@@ -1,29 +1,42 @@
-// Per-site interview status for the pipeline status dashboard.
+// Interview status for the pipeline status dashboard, per site and interview type.
 // Every runsheet-expected interview lands in exactly one state; the
 // outside-denominator counts sit alongside without adding to `expected`.
 
+// Ordered from done to furthest from it, the order the status bars stack in
 export const INTERVIEW_STATES = [
     "completed",
     "awaiting_transcribeme",
     "pending",
     "failed_qc",
-    "unmatched",
-    "upstream_issue",
     "no_single_combined_audio",
+    "unmatched",
+    "stuck_transcribeme",
+    "upstream_issue",
 ] as const;
 
 export type InterviewState = (typeof INTERVIEW_STATES)[number];
 
-export interface SiteStatusRow extends Record<InterviewState, number> {
-    site: string;
-    expected: number;
+export const INTERVIEW_TYPES = ["psychs", "open"] as const;
+
+export type InterviewType = (typeof INTERVIEW_TYPES)[number];
+
+export const STATUS_COUNT_FIELDS = [
+    ...INTERVIEW_STATES,
+    "expected",
     // Outside the denominator
-    declared_missing: number;
-    no_runsheet: number;
-    not_uploaded: number;
+    "declared_missing",
+    "no_runsheet",
+    "not_uploaded",
     // Annotations over the expected interviews
-    ambiguous_match: number;
-    manually_matched: number;
+    "ambiguous_match",
+    "manually_matched",
+] as const;
+
+export type StatusCountField = (typeof STATUS_COUNT_FIELDS)[number];
+
+export interface StatusRow extends Record<StatusCountField, number> {
+    site: string;
+    interview_type: InterviewType;
 }
 
 export interface SiteJournalRow {
@@ -87,7 +100,7 @@ export interface NewestRecordings {
 }
 
 export interface StatusSummary {
-    sites: SiteStatusRow[];
+    rows: StatusRow[];
     journals: SiteJournalRow[];
     newest_recordings: NewestRecordings;
 }

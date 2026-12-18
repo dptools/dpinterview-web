@@ -5,6 +5,7 @@ import { InterviewState, NoSingleCombinedCategory, UnmatchedCategory } from '@/l
 export const INTERVIEW_STATE_LABELS: Record<InterviewState, string> = {
     completed: "Completed",
     awaiting_transcribeme: "Awaiting TranscribeMe",
+    stuck_transcribeme: "Stuck at TranscribeMe",
     pending: "Pending",
     failed_qc: "Failed QC",
     unmatched: "Unmatched",
@@ -14,7 +15,8 @@ export const INTERVIEW_STATE_LABELS: Record<InterviewState, string> = {
 
 export const INTERVIEW_STATE_DESCRIPTIONS: Record<InterviewState, string> = {
     completed: "A transcript of the matched recording has been imported.",
-    awaiting_transcribeme: "Audio has been sent to TranscribeMe and the transcript hasn't come back yet.",
+    awaiting_transcribeme: "Audio was sent to TranscribeMe in the last 60 days and the transcript hasn't come back yet.",
+    stuck_transcribeme: "Audio was sent to TranscribeMe more than 60 days ago and no transcript has come back. Chase it with TranscribeMe.",
     pending: "The matched recording has the one combined-audio file transcription needs, but it hasn't been sent to TranscribeMe yet.",
     failed_qc: "The combined audio failed audio QC and hasn't been overridden, so it won't be sent for transcription.",
     unmatched: "No recording matches this runsheet entry (none of the same subject and type within 10 days, and no manual link), but the pipeline holds a lead: an unclaimed recording nearby or a raw file the crawler couldn't date.",
