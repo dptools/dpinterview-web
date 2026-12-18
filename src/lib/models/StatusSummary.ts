@@ -372,6 +372,7 @@ SELECT
 
 // Each query scans every expected interview, and this is a summary, not a live board.
 // Staff fixes (e.g. a runsheet link) show up once the cached copy expires.
+// Each cache key includes its query, so a changed query never reads a copy cached by the old one.
 const CACHE_SECONDS = 3 * 60 * 60;
 
 export class StatusSummary {
@@ -391,7 +392,7 @@ export class StatusSummary {
                 newest_recordings: newestResult.rows[0],
             };
         },
-        ['status-summary'],
+        ['status-summary', STATUS_QUERY],
         { revalidate: CACHE_SECONDS },
     );
 
@@ -402,7 +403,7 @@ export class StatusSummary {
             const result = await connection.query<UnmatchedRow>(UNMATCHED_QUERY, [study_id ?? null]);
             return result.rows;
         },
-        ['status-unmatched'],
+        ['status-unmatched', UNMATCHED_QUERY],
         { revalidate: CACHE_SECONDS },
     );
 
@@ -413,7 +414,7 @@ export class StatusSummary {
             const result = await connection.query<NoSingleCombinedRow>(NO_SINGLE_COMBINED_QUERY, [study_id ?? null]);
             return result.rows;
         },
-        ['status-no-single-combined'],
+        ['status-no-single-combined', NO_SINGLE_COMBINED_QUERY],
         { revalidate: CACHE_SECONDS },
     );
 }
