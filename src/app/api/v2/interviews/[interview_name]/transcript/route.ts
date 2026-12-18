@@ -1,3 +1,4 @@
+import {makeFileUrl} from "@/lib/utils";
 import { NextResponse } from 'next/server';
 
 import { TranscriptFiles } from '@/lib/models/TranscriptFiles';
@@ -21,7 +22,6 @@ export async function GET(
 
     // Redirect to the transcript file URL
     // http://localhost:45000/payload=[<path>]
-
-    const redirectUrl = new URL(`http://localhost:45000/payload=[${transcriptFile}]`);
+    const redirectUrl = makeFileUrl(transcriptFile);
     return NextResponse.redirect(redirectUrl);
 }

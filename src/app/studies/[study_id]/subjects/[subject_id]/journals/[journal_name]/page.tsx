@@ -1,4 +1,5 @@
 "use client"
+import {makeFileUrl} from "@/lib/utils";
 import * as React from 'react';
 import Link from 'next/link';
 
@@ -113,7 +114,7 @@ export default function Page({
                 {journalData && (
                     <div className="flex justify-center my-4">
                         <audio
-                            src={`http://localhost:45000/payload=%5B${journalData.aj_path}%5D`}
+                            src={makeFileUrl(journalData.aj_path).toString()}
                             controls
                             style={{ width: '100%' }}
                             onError={() => {
