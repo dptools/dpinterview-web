@@ -1,98 +1,134 @@
 'use client'
 import * as React from 'react';
 
-import Link from '@mui/material/Link';
-
 import { completionRate, formatRate, StateBreakdown, StatusBar } from '@/components/domain/SiteStatusChart';
-import { remaining, sumCounts } from '@/components/domain/status/counts';
-import { INTERVIEW_STATE_LABELS, STATE_GROUPS } from '@/components/domain/status/labels';
+import { sumCounts } from '@/components/domain/status/counts';
+import { INTERVIEW_STATE_LABELS, STATE_SECTIONS } from '@/components/domain/status/labels';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { InterviewState, StatusCountField, StatusRow } from '@/lib/types/status_summary';
 
 type Counts = Record<StatusCountField, number>;
 
-// Where each state's interviews are listed
-const STATE_LINKS: Partial<Record<InterviewState, string>> = {
-    awaiting_transcribeme: '/issues/awaitingVendorTranscription',
-    stuck_in_pipeline: '/issues/pendingTranscriptionPush',
-    failed_qc: '/issues/audioQcFailed',
-    no_single_combined_audio: '/status/noSingleCombined',
-    unmatched: '/status/unmatched',
-    stuck_transcribeme: '/issues/awaitingVendorTranscription',
-    upstream_issue: '/status/unmatched',
-};
+interface Column {
+    label: string;
+    counts: Counts;
+}
 
-function HeadlineRow({ label, counts, emphasis }: { label: string; counts: Counts; emphasis?: boolean }) {
-    const size = emphasis ? 'text-2xl font-semibold' : 'text-lg';
+function sumStates(counts: Counts, states: readonly InterviewState[]): number {
+    return states.reduce((total, state) => total + counts[state], 0);
+}
+
+function sectionStates(section: (typeof STATE_SECTIONS)[number]): InterviewState[] {
+    return section.groups.flatMap((group) => group.states);
+}
+
+function Swatch({ state }: { state: InterviewState }) {
+    return <span className="inline-block size-3 rounded-sm shrink-0" style={{ background: `var(--state-${state})` }} />;
+}
+
+/** The overall stacked bar, split into its found and still-needed parts. */
+function OverallBar({ counts }: { counts: Counts }) {
     return (
         <Tooltip>
             <TooltipTrigger asChild>
-                <div className="grid grid-cols-subgrid col-span-6 items-baseline rounded-sm hover:bg-muted/60 cursor-default">
-                    <span className={`self-center ${emphasis ? 'font-semibold' : 'text-muted-foreground'}`}>{label}</span>
-                    <span className={`${size} tabular-nums text-right`}>{counts.completed.toLocaleString()}</span>
-                    <span className="self-center text-sm tabular-nums text-muted-foreground">{formatRate(completionRate(counts))}</span>
-                    <span className={`${size} tabular-nums text-right`}>{counts.awaiting_transcribeme.toLocaleString()}</span>
-                    <span className={`${size} tabular-nums text-right`}>{remaining(counts).toLocaleString()}</span>
-                    <div className="self-center">
-                        <StatusBar counts={counts} className={emphasis ? 'h-6' : 'h-4'} />
-                    </div>
+                <div className="flex gap-3 cursor-default">
+                    {STATE_SECTIONS.map((section) => {
+                        const total = sumStates(counts, sectionStates(section));
+                        return (
+                            <div key={section.label} className="min-w-0 space-y-1" style={{ flexGrow: total, flexBasis: 0 }}>
+                                <div className="text-sm text-muted-foreground whitespace-nowrap">
+                                    {section.label} <span className="tabular-nums">{formatRate(total / counts.expected)}</span>
+                                </div>
+                                <StatusBar counts={counts} states={sectionStates(section)} className="h-6" />
+                            </div>
+                        );
+                    })}
                 </div>
             </TooltipTrigger>
             <TooltipContent side="bottom">
-                <div className="font-semibold mb-1">{label} · {formatRate(completionRate(counts))} complete</div>
+                <div className="font-semibold mb-1">All · {formatRate(completionRate(counts))} complete</div>
                 <StateBreakdown counts={counts} />
             </TooltipContent>
         </Tooltip>
     );
 }
 
-function StateName({ state, label }: { state: InterviewState; label: string }) {
+// A count with its share of the column's expected interviews
+function CountCell({ value, expected, share, className = '' }: { value: number; expected: number; share?: boolean; className?: string }) {
     return (
-        <span className="inline-flex items-center gap-2">
-            <span className="inline-block size-3 rounded-sm" style={{ background: `var(--state-${state})` }} />
-            {label}
-        </span>
+        <td className={`text-right pl-6 whitespace-nowrap ${className}`}>
+            {value.toLocaleString()}
+            <span className="inline-block w-10 text-xs text-muted-foreground font-normal">
+                {share && expected > 0 ? formatRate(value / expected) : ''}
+            </span>
+        </td>
     );
 }
 
-function StateLink({ state }: { state: InterviewState }) {
-    const href = STATE_LINKS[state];
-    return href ? <Link href={href} underline="hover">List →</Link> : null;
-}
-
-function StateTable({ columns }: { columns: { label: string; counts: Counts }[] }) {
+function StateTable({ columns }: { columns: Column[] }) {
     return (
         <table className="text-sm tabular-nums">
             <thead>
                 <tr className="text-muted-foreground">
-                    <th className="text-left font-normal pr-6 pb-1">State</th>
-                    {columns.map((column) => (
-                        <th key={column.label} className="text-right font-normal px-3 pb-1">{column.label}</th>
-                    ))}
                     <th />
+                    {columns.map((column) => (
+                        <th key={column.label} className="text-right font-normal pl-6 pr-10 pb-1">{column.label}</th>
+                    ))}
+                </tr>
+                <tr className="font-semibold border-t">
+                    <td className="pr-6 py-1">Expected</td>
+                    {columns.map((column) => (
+                        <CountCell key={column.label} value={column.counts.expected} expected={column.counts.expected} className="py-1" />
+                    ))}
                 </tr>
             </thead>
-            {STATE_GROUPS.map((group) => (
-                <tbody key={group.label} className="border-t">
-                    <tr className="font-medium">
-                        <td className="pr-6 pt-2">
-                            {group.states.length === 1 ? <StateName state={group.states[0]} label={group.label} /> : group.label}
-                        </td>
+            {STATE_SECTIONS.map((section) => (
+                <tbody key={section.label} className="border-t-2 border-foreground/30">
+                    <tr className="font-semibold">
+                        <td className="pr-6 pt-3">{section.label}</td>
                         {columns.map((column) => (
-                            <td key={column.label} className="text-right px-3 pt-2">
-                                {group.states.reduce((total, state) => total + column.counts[state], 0).toLocaleString()}
-                            </td>
+                            <CountCell
+                                key={column.label}
+                                value={sumStates(column.counts, sectionStates(section))}
+                                expected={column.counts.expected}
+                                share
+                                className="pt-3"
+                            />
                         ))}
-                        <td className="pl-3 pt-2 font-normal">{group.states.length === 1 && <StateLink state={group.states[0]} />}</td>
                     </tr>
-                    {group.states.length > 1 && group.states.map((state) => (
-                        <tr key={state} className="text-muted-foreground">
-                            <td className="pr-6 pl-4"><StateName state={state} label={INTERVIEW_STATE_LABELS[state]} /></td>
-                            {columns.map((column) => (
-                                <td key={column.label} className="text-right px-3">{column.counts[state].toLocaleString()}</td>
+                    {section.groups.map((group) => (
+                        <React.Fragment key={group.label}>
+                            <tr className="font-medium">
+                                <td className="pr-6 pl-4 pt-1">
+                                    <span className="inline-flex items-center gap-2">
+                                        {group.states.length === 1 && <Swatch state={group.states[0]} />}
+                                        {group.label}
+                                    </span>
+                                </td>
+                                {columns.map((column) => (
+                                    <CountCell
+                                        key={column.label}
+                                        value={sumStates(column.counts, group.states)}
+                                        expected={column.counts.expected}
+                                        share={group.states.includes('completed')}
+                                        className="pt-1"
+                                    />
+                                ))}
+                            </tr>
+                            {group.states.length > 1 && group.states.map((state) => (
+                                <tr key={state} className="text-muted-foreground">
+                                    <td className="pr-6 pl-8">
+                                        <span className="inline-flex items-center gap-2">
+                                            <Swatch state={state} />
+                                            {INTERVIEW_STATE_LABELS[state]}
+                                        </span>
+                                    </td>
+                                    {columns.map((column) => (
+                                        <CountCell key={column.label} value={column.counts[state]} expected={column.counts.expected} />
+                                    ))}
+                                </tr>
                             ))}
-                            <td className="pl-3"><StateLink state={state} /></td>
-                        </tr>
+                        </React.Fragment>
                     ))}
                 </tbody>
             ))}
@@ -100,27 +136,17 @@ function StateTable({ columns }: { columns: { label: string; counts: Counts }[] 
     );
 }
 
-/** Done, sent and remaining counts with a status bar for all interviews and each type, then counts by state. */
+/** The overall status bar, then expected interviews by state for all and each interview type. */
 export default function StatusOverview({ rows }: { rows: StatusRow[] }) {
-    const columns = [
+    const columns: Column[] = [
         { label: 'All', counts: sumCounts(rows) },
         { label: 'PSYCHS', counts: sumCounts(rows.filter((row) => row.interview_type === 'psychs')) },
         { label: 'Open', counts: sumCounts(rows.filter((row) => row.interview_type === 'open')) },
     ];
 
     return (
-        <div className="space-y-8">
-            <div className="grid grid-cols-[auto_auto_auto_auto_auto_1fr] gap-x-5 gap-y-3 items-baseline">
-                <span />
-                <span className="text-sm text-muted-foreground text-right">Done</span>
-                <span />
-                <span className="text-sm text-muted-foreground text-right">Sent</span>
-                <span className="text-sm text-muted-foreground text-right">Remaining</span>
-                <span />
-                {columns.map((column, index) => (
-                    <HeadlineRow key={column.label} label={column.label} counts={column.counts} emphasis={index === 0} />
-                ))}
-            </div>
+        <div className="space-y-6">
+            <OverallBar counts={columns[0].counts} />
             <StateTable columns={columns} />
         </div>
     );

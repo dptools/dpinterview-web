@@ -54,10 +54,20 @@ export const NO_SINGLE_COMBINED_CATEGORY_DESCRIPTIONS: Record<NoSingleCombinedCa
     no_audio: "The matched interview has no audio file, or every one is ignored. Follow up with the site.",
 };
 
-// The overview's grouping of the states, in bar order
-export const STATE_GROUPS: { label: string; states: readonly InterviewState[] }[] = [
-    { label: "Done", states: ["completed"] },
-    { label: "Sent", states: ["awaiting_transcribeme"] },
-    { label: "Pipeline work", states: ["stuck_in_pipeline", "failed_qc", "no_single_combined_audio", "unmatched", "stuck_transcribeme"] },
-    { label: "Upstream", states: ["upstream_issue"] },
+// The overview's grouping of the states, in bar order: what has been found, then what is still needed
+export const STATE_SECTIONS: { label: string; groups: { label: string; states: readonly InterviewState[] }[] }[] = [
+    {
+        label: "Found",
+        groups: [
+            { label: "Done", states: ["completed"] },
+            { label: "Sent", states: ["awaiting_transcribeme"] },
+        ],
+    },
+    {
+        label: "Still needed",
+        groups: [
+            { label: "Pipeline work", states: ["stuck_in_pipeline", "failed_qc", "no_single_combined_audio", "unmatched", "stuck_transcribeme"] },
+            { label: "Upstream", states: ["upstream_issue"] },
+        ],
+    },
 ];

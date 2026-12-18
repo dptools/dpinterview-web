@@ -4,7 +4,7 @@ import * as React from 'react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { INTERVIEW_STATE_LABELS } from '@/components/domain/status/labels';
 import { SiteStatusRow } from '@/components/domain/status/counts';
-import { INTERVIEW_STATES, StatusCountField } from '@/lib/types/status_summary';
+import { INTERVIEW_STATES, InterviewState, StatusCountField } from '@/lib/types/status_summary';
 
 export function completionRate(row: Record<StatusCountField, number>): number | null {
     return row.expected > 0 ? row.completed / row.expected : null;
@@ -53,9 +53,13 @@ export function StateBreakdown({ counts }: { counts: Record<StatusCountField, nu
     );
 }
 
-/** One stacked bar of the expected interviews by state, filling its container. */
-export function StatusBar({ counts, className = 'h-4' }: { counts: Record<StatusCountField, number>; className?: string }) {
-    const segments = INTERVIEW_STATES.filter((state) => counts[state] > 0);
+/** One stacked bar of the expected interviews by state (all, or the given ones), filling its container. */
+export function StatusBar({ counts, states = INTERVIEW_STATES, className = 'h-4' }: {
+    counts: Record<StatusCountField, number>;
+    states?: readonly InterviewState[];
+    className?: string;
+}) {
+    const segments = states.filter((state) => counts[state] > 0);
     return (
         <div className={`flex w-full gap-[2px] ${className}`}>
             {segments.map((state, index) => (
