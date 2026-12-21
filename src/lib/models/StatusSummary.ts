@@ -138,50 +138,62 @@ interview_file AS (
     JOIN interview_files ifi ON ifi.interview_path = ip.interview_path
     WHERE NOT coalesce(ifi.ignored, FALSE)
 ),
+-- Per-interview pipeline facts, each aggregated once and joined to matched below
+transcribed AS (
+    SELECT DISTINCT tf.identifier_name AS interview_name
+    FROM transcript_files tf
+    WHERE tf.identifier_type = 'interview'
+),
+audio_failed_qc AS (
+    SELECT DISTINCT f.interview_name
+    FROM interview_file f
+    JOIN transcribeme.wav_conversion wc ON wc.wc_source_path = f.interview_file
+    JOIN transcribeme.audio_qc aqc ON aqc.aqc_source_path = wc.wc_destination_path
+    WHERE aqc.aqc_passed IS FALSE
+        AND NOT coalesce(aqc.aqc_override, FALSE)
+),
+unreturned_push AS (
+    SELECT f.interview_name, max(tp.sftp_upload_timestamp) AS newest_unreturned_push
+    FROM interview_file f
+    JOIN transcribeme.wav_conversion wc ON wc.wc_source_path = f.interview_file
+    JOIN transcribeme.transcribeme_push tp ON tp.transcription_source_path = wc.wc_destination_path
+    WHERE NOT EXISTS (
+        SELECT 1 FROM transcribeme.transcribeme_pull pull
+        WHERE pull.transcription_destination_path = tp.transcription_destination_path
+    )
+    GROUP BY f.interview_name
+),
+-- Audio files by crawler role, primary non-duplicate parts only (as 21_qc_interview_audio)
+audio_files AS (
+    SELECT
+        ip.interview_name,
+        count(*) AS n_audio,
+        count(*) FILTER (WHERE ifi.interview_file_tags LIKE '%combined%') AS n_combined_audio,
+        count(*) FILTER (WHERE ifi.interview_file_tags LIKE '%participant%') AS n_participant_audio,
+        count(*) FILTER (WHERE ifi.interview_file_tags LIKE '%interviewer%') AS n_interviewer_audio
+    FROM interview_parts ip
+    JOIN interview_files ifi ON ifi.interview_path = ip.interview_path
+    WHERE NOT coalesce(ifi.ignored, FALSE)
+        AND ip.is_primary AND NOT ip.is_duplicate
+        AND ifi.interview_file_tags LIKE '%audio%'
+    GROUP BY ip.interview_name
+),
 -- Transcript is the deliverable: combined audio -> wav -> audio_qc -> push -> pull -> transcript_files
 stage AS (
     SELECT
         m.*,
-        audio.*,
-        EXISTS (
-            SELECT 1 FROM transcript_files tf
-            WHERE tf.identifier_name = m.interview_name AND tf.identifier_type = 'interview'
-        ) AS transcript_imported,
-        EXISTS (
-            SELECT 1
-            FROM interview_file f
-            JOIN transcribeme.wav_conversion wc ON wc.wc_source_path = f.interview_file
-            JOIN transcribeme.audio_qc aqc ON aqc.aqc_source_path = wc.wc_destination_path
-            WHERE f.interview_name = m.interview_name
-                AND aqc.aqc_passed IS FALSE
-                AND NOT coalesce(aqc.aqc_override, FALSE)
-        ) AS audio_failed_qc,
-        (
-            SELECT max(tp.sftp_upload_timestamp)
-            FROM interview_file f
-            JOIN transcribeme.wav_conversion wc ON wc.wc_source_path = f.interview_file
-            JOIN transcribeme.transcribeme_push tp ON tp.transcription_source_path = wc.wc_destination_path
-            WHERE f.interview_name = m.interview_name
-                AND NOT EXISTS (
-                    SELECT 1 FROM transcribeme.transcribeme_pull pull
-                    WHERE pull.transcription_destination_path = tp.transcription_destination_path
-                )
-        ) AS newest_unreturned_push
+        coalesce(af.n_audio, 0) AS n_audio,
+        coalesce(af.n_combined_audio, 0) AS n_combined_audio,
+        coalesce(af.n_participant_audio, 0) AS n_participant_audio,
+        coalesce(af.n_interviewer_audio, 0) AS n_interviewer_audio,
+        t.interview_name IS NOT NULL AS transcript_imported,
+        fq.interview_name IS NOT NULL AS audio_failed_qc,
+        up.newest_unreturned_push
     FROM matched m
-    -- Audio files by crawler role, primary non-duplicate parts only (as 21_qc_interview_audio)
-    CROSS JOIN LATERAL (
-        SELECT
-            count(*) AS n_audio,
-            count(*) FILTER (WHERE ifi.interview_file_tags LIKE '%combined%') AS n_combined_audio,
-            count(*) FILTER (WHERE ifi.interview_file_tags LIKE '%participant%') AS n_participant_audio,
-            count(*) FILTER (WHERE ifi.interview_file_tags LIKE '%interviewer%') AS n_interviewer_audio
-        FROM interview_parts ip
-        JOIN interview_files ifi ON ifi.interview_path = ip.interview_path
-        WHERE ip.interview_name = m.interview_name
-            AND NOT coalesce(ifi.ignored, FALSE)
-            AND ip.is_primary AND NOT ip.is_duplicate
-            AND ifi.interview_file_tags LIKE '%audio%'
-    ) audio
+    LEFT JOIN audio_files af ON af.interview_name = m.interview_name
+    LEFT JOIN transcribed t ON t.interview_name = m.interview_name
+    LEFT JOIN audio_failed_qc fq ON fq.interview_name = m.interview_name
+    LEFT JOIN unreturned_push up ON up.interview_name = m.interview_name
 ),
 state AS (
     SELECT
@@ -271,20 +283,22 @@ not_uploaded AS (
         )
     GROUP BY study_id, interview_type
 ),
+-- Interviews within ±10 days of a same-type runsheet, whether or not that runsheet matched them
+near_runsheet AS (
+    SELECT DISTINCT i.interview_name
+    FROM interviews i
+    JOIN interview_parts ip ON ip.interview_name = i.interview_name
+    JOIN expected_interviews e
+        ON e.subject_id = i.subject_id
+        AND e.study_id = i.study_id
+        AND e.expected_interview_type = i.interview_type
+    WHERE abs(e.expected_interview_day - ip.interview_day) <= 10
+),
 -- Imported interviews no runsheet claims (same rule as /issues/noRunsheet)
 no_runsheet AS (
     SELECT i.study_id, i.interview_type, count(*)::int AS no_runsheet
     FROM interviews i
-    WHERE NOT EXISTS (
-            SELECT 1
-            FROM interview_parts ip
-            JOIN expected_interviews e
-                ON e.subject_id = i.subject_id
-                AND e.study_id = i.study_id
-                AND e.expected_interview_type = i.interview_type
-                AND abs(e.expected_interview_day - ip.interview_day) <= 10
-            WHERE ip.interview_name = i.interview_name
-        )
+    WHERE NOT EXISTS (SELECT 1 FROM near_runsheet nr WHERE nr.interview_name = i.interview_name)
         AND NOT EXISTS (SELECT 1 FROM manual_link ml WHERE ml.interview_name = i.interview_name)
     GROUP BY i.study_id, i.interview_type
 ),
