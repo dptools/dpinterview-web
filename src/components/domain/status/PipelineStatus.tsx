@@ -3,19 +3,16 @@ import * as React from 'react';
 import { useMemo } from 'react';
 
 import Typography from '@mui/joy/Typography';
-import Link from '@mui/material/Link';
 import { GridColDef } from '@mui/x-data-grid';
 import { ChevronRight } from 'lucide-react';
 
 import MuiDataGrid from '@/components/mui/MuiDataGrid';
-import SiteStatusChart, { completionRate } from '@/components/domain/SiteStatusChart';
+import SiteStatusChart from '@/components/domain/SiteStatusChart';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { INTERVIEW_STATE_DESCRIPTIONS, INTERVIEW_STATE_LABELS } from '@/components/domain/status/labels';
-import {
-    INTERVIEW_STATES,
-    SiteStatusRow,
-    StatusSummary,
-} from '@/lib/types/status_summary';
+import { countsBySite, remaining, SiteStatusRow } from '@/components/domain/status/counts';
+import StatusOverview from '@/components/domain/status/StatusOverview';
+import { INTERVIEW_STATES, StatusSummary } from '@/lib/types/status_summary';
 
 function sumBy<T>(rows: T[], pick: (row: T) => number): number {
     return rows.reduce((total, row) => total + pick(row), 0);
@@ -27,15 +24,14 @@ function daysAgo(date: string | null): string {
     return `${days} days ago`;
 }
 
-function StatTile({ label, value, note, href }: { label: string; value: string; note?: string; href?: string }) {
-    const tile = (
-        <div className={`rounded-lg border px-4 py-3 h-full ${href ? 'hover:shadow-md transition-shadow' : ''}`}>
+function StatTile({ label, value, note }: { label: string; value: string; note?: string }) {
+    return (
+        <div className="rounded-lg border px-4 py-3 h-full">
             <Typography level="body-sm" sx={{ color: 'text.secondary' }}>{label}</Typography>
             <Typography level="h4" sx={{ fontWeight: 600 }}>{value}</Typography>
             {note && <Typography level="body-xs" sx={{ color: 'text.tertiary' }}>{note}</Typography>}
         </div>
     );
-    return href ? <Link href={href} underline="none" color="inherit">{tile}</Link> : tile;
 }
 
 function NoteRow({ label, value, detail }: { label: string; value: string; detail: string }) {
@@ -69,7 +65,7 @@ function StateDefinitions() {
                 </dl>
                 <Typography level="body-xs" sx={{ mt: 2, color: 'text.tertiary', maxWidth: '800px' }}>
                     An interview meeting several descriptions is counted once, in the first that applies:
-                    unmatched, completed, failed QC, awaiting TranscribeMe, no single combined audio, pending.
+                    unmatched or upstream issue, completed, failed QC, awaiting or stuck at TranscribeMe, audio to select, tracks to combine, incomplete recording, stuck in pipeline.
                 </Typography>
             </CollapsibleContent>
         </Collapsible>
@@ -79,6 +75,7 @@ function StateDefinitions() {
 const TABLE_COLUMNS: GridColDef[] = [
     { field: 'site', headerName: 'Site', width: 120 },
     { field: 'completion', headerName: '% Complete', width: 110, type: 'number' },
+    { field: 'remaining', headerName: 'Remaining', width: 110, type: 'number' },
     { field: 'expected', headerName: 'Expected', width: 100, type: 'number' },
     ...INTERVIEW_STATES.map((state): GridColDef => ({
         field: state,
@@ -135,14 +132,10 @@ function AppendixGroup({ title, counts, sites }: {
 }
 
 export default function PipelineStatus({ summary }: { summary: StatusSummary }) {
-    // Lowest completion first, so the sites needing attention lead
-    const sortedSites = useMemo(() => {
-        return [...summary.sites].sort((a, b) => (completionRate(a) ?? 2) - (completionRate(b) ?? 2));
-    }, [summary]);
+    const sites = useMemo(() => countsBySite(summary.rows), [summary]);
+    // Most remaining first, so the largest backlogs lead
+    const sortedSites = useMemo(() => [...sites].sort((a, b) => remaining(b) - remaining(a)), [sites]);
 
-    const sites = summary.sites;
-    const expected = sumBy(sites, (row) => row.expected);
-    const completed = sumBy(sites, (row) => row.completed);
     const journals = sumBy(summary.journals, (row) => row.journals);
     const journalSubjects = sumBy(summary.journals, (row) => row.subjects_with_journals);
 
@@ -150,6 +143,7 @@ export default function PipelineStatus({ summary }: { summary: StatusSummary }) 
 
     const tableRows = sites.map((row) => ({
         completion: row.expected > 0 ? Math.round((row.completed / row.expected) * 100) : null,
+        remaining: remaining(row),
         ...row,
     }));
 
@@ -165,21 +159,8 @@ export default function PipelineStatus({ summary }: { summary: StatusSummary }) 
                 </Typography>
             </div>
 
-            <div className="space-y-3">
-                <div className="flex flex-wrap gap-4">
-                    <StatTile
-                        label="Completion rate"
-                        value={expected > 0 ? `${Math.round((completed / expected) * 100)}%` : '—'}
-                        note={`${completed.toLocaleString()} of ${expected.toLocaleString()} expected`}
-                    />
-                    <StatTile label="Unmatched" value={sumBy(sites, (row) => row.unmatched).toLocaleString()} note="By resolution action →" href="/status/unmatched" />
-                    <StatTile
-                        label="No single combined audio"
-                        value={sumBy(sites, (row) => row.no_single_combined_audio).toLocaleString()}
-                        note="By audio present →"
-                        href="/status/noSingleCombined"
-                    />
-                </div>
+            <div className="space-y-6">
+                <StatusOverview rows={summary.rows} />
                 <dl className="grid grid-cols-[auto_auto_1fr] gap-x-4 gap-y-1 text-sm tabular-nums w-fit">
                     <NoteRow
                         label="Newest interview recording"
@@ -202,7 +183,7 @@ export default function PipelineStatus({ summary }: { summary: StatusSummary }) 
             <div>
                 <Typography level="h4" sx={{ mb: 1 }}>Expected interviews by site</Typography>
                 <Typography level="body-sm" sx={{ mb: 2, color: 'text.secondary' }}>
-                    Sorted by completion rate, lowest first. Bar length is the site&apos;s expected count.
+                    Sorted by remaining interviews, most first. Bar length is the site&apos;s expected count.
                 </Typography>
                 <div className="mb-4">
                     <StateDefinitions />

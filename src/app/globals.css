@@ -44,14 +44,18 @@
 }
 
 :root {
-  /* Interview status chart: categorical slots 1-5 in state order (validated adjacent, light);
-     no_single_combined_audio is a neutral, validated against all five */
-  --state-completed: #2a78d6;
-  --state-awaiting_transcribeme: #eb6834;
-  --state-pending: #1baf7a;
-  --state-failed_qc: #eda100;
-  --state-unmatched: #e87ba4;
-  --state-no_single_combined_audio: #6f6f6b;
+  /* Interview status chart: the reference categorical palette, ordered so adjacent states pass the
+     validator light and dark; the two upstream states are neutrals, apart from the colours and each other */
+  --state-completed: #257de0;
+  --state-awaiting_transcribeme: #f47230;
+  --state-audio_to_select: #00b894;
+  --state-failed_qc: #f2a600;
+  --state-unmatched: #ee7fac;
+  --state-tracks_to_combine: #008a17;
+  --state-stuck_in_pipeline: #6a4ce2;
+  --state-stuck_transcribeme: #ec4647;
+  --state-incomplete_recording: #a8a8a3;
+  --state-upstream_issue: #6f6f6b;
   --radius: 0.625rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
@@ -87,12 +91,16 @@
 }
 
 .dark {
-  --state-completed: #3987e5;
-  --state-awaiting_transcribeme: #d95926;
-  --state-pending: #199e70;
-  --state-failed_qc: #c98500;
-  --state-unmatched: #d55181;
-  --state-no_single_combined_audio: #b0b0ab;
+  --state-completed: #338ced;
+  --state-awaiting_transcribeme: #e76624;
+  --state-audio_to_select: #00a888;
+  --state-failed_qc: #d28e05;
+  --state-unmatched: #e24d8b;
+  --state-tracks_to_combine: #0aac23;
+  --state-stuck_in_pipeline: #9887ef;
+  --state-stuck_transcribeme: #eb6263;
+  --state-incomplete_recording: #b0b0ab;
+  --state-upstream_issue: #6f6f6b;
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);

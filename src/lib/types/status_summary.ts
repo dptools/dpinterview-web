@@ -1,28 +1,44 @@
-// Per-site interview status for the pipeline status dashboard.
+// Interview status for the pipeline status dashboard, per site and interview type.
 // Every runsheet-expected interview lands in exactly one state; the
 // outside-denominator counts sit alongside without adding to `expected`.
 
+// Ordered from done to furthest from it, the order the status bars stack in
 export const INTERVIEW_STATES = [
     "completed",
     "awaiting_transcribeme",
-    "pending",
+    "audio_to_select",
     "failed_qc",
     "unmatched",
-    "no_single_combined_audio",
+    "tracks_to_combine",
+    "stuck_in_pipeline",
+    "stuck_transcribeme",
+    "incomplete_recording",
+    "upstream_issue",
 ] as const;
 
 export type InterviewState = (typeof INTERVIEW_STATES)[number];
 
-export interface SiteStatusRow extends Record<InterviewState, number> {
-    site: string;
-    expected: number;
+export const INTERVIEW_TYPES = ["psychs", "open"] as const;
+
+export type InterviewType = (typeof INTERVIEW_TYPES)[number];
+
+export const STATUS_COUNT_FIELDS = [
+    ...INTERVIEW_STATES,
+    "expected",
     // Outside the denominator
-    declared_missing: number;
-    no_runsheet: number;
-    not_uploaded: number;
+    "declared_missing",
+    "no_runsheet",
+    "not_uploaded",
     // Annotations over the expected interviews
-    ambiguous_match: number;
-    manually_matched: number;
+    "ambiguous_match",
+    "manually_matched",
+] as const;
+
+export type StatusCountField = (typeof STATUS_COUNT_FIELDS)[number];
+
+export interface StatusRow extends Record<StatusCountField, number> {
+    site: string;
+    interview_type: InterviewType;
 }
 
 export interface SiteJournalRow {
@@ -31,12 +47,13 @@ export interface SiteJournalRow {
     subjects_with_journals: number;
 }
 
-// Unmatched runsheet entries, by the action that would resolve them
+// Runsheet entries with no matched recording (the unmatched and upstream_issue states),
+// by the action that would resolve them
 export const UNMATCHED_CATEGORIES = [
     "link_candidate",
     "other_type",
     "unparsed_file",
-    "no_trace",
+    "upstream_issue",
 ] as const;
 
 export type UnmatchedCategory = (typeof UNMATCHED_CATEGORIES)[number];
@@ -85,7 +102,7 @@ export interface NewestRecordings {
 }
 
 export interface StatusSummary {
-    sites: SiteStatusRow[];
+    rows: StatusRow[];
     journals: SiteJournalRow[];
     newest_recordings: NewestRecordings;
 }

@@ -15,7 +15,7 @@ import {
 
 interface SiteCounts extends Record<UnmatchedCategory, number> {
     site: string;
-    unmatched: number;
+    total: number;
 }
 
 function countBySite(rows: UnmatchedRow[]): SiteCounts[] {
@@ -23,10 +23,10 @@ function countBySite(rows: UnmatchedRow[]): SiteCounts[] {
     for (const row of rows) {
         let counts = bySite.get(row.site);
         if (!counts) {
-            counts = { site: row.site, unmatched: 0, link_candidate: 0, other_type: 0, unparsed_file: 0, no_trace: 0 };
+            counts = { site: row.site, total: 0, link_candidate: 0, other_type: 0, unparsed_file: 0, upstream_issue: 0 };
             bySite.set(row.site, counts);
         }
-        counts.unmatched += 1;
+        counts.total += 1;
         counts[row.category] += 1;
     }
     return [...bySite.values()].sort((a, b) => a.site.localeCompare(b.site));
@@ -39,7 +39,7 @@ const COLUMNS: GridColDef[] = [
         width: 140,
         renderCell: (params) => <Link href={`/status/unmatched/${params.value}`}>{params.value}</Link>,
     },
-    { field: 'unmatched', headerName: 'Unmatched', width: 120, type: 'number' },
+    { field: 'total', headerName: 'No match', width: 120, type: 'number' },
     ...UNMATCHED_CATEGORIES.map((category): GridColDef => ({
         field: category,
         headerName: UNMATCHED_CATEGORY_LABELS[category],
@@ -59,7 +59,8 @@ export default function UnmatchedIndex({ rows }: { rows: UnmatchedRow[] }) {
                 </Typography>
                 <Typography level="body-md" sx={{ mb: 2, maxWidth: '800px' }}>
                     Runsheet entries with no matched recording, grouped by what would resolve them.
-                    Each entry takes the first category that applies, in the order below.
+                    Each entry takes the first category that applies, in the order below. The first
+                    three make up the Unmatched state on the status page; Upstream issue is its own state.
                 </Typography>
                 <dl className="grid grid-cols-[10rem_1fr] gap-x-4 gap-y-1 max-w-3xl text-sm">
                     {UNMATCHED_CATEGORIES.map((category) => (

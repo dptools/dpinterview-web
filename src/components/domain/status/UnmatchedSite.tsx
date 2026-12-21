@@ -23,7 +23,7 @@ function actionFor(row: UnmatchedRow): { label: string; href: string } | null {
             return { label: 'Open QC form', href: `/interviews/${row.candidate_interview}` };
         case 'unparsed_file':
             return { label: 'Runsheet Match', href: `/issues/runsheetMatch/${row.site}/${row.subject_id}` };
-        case 'no_trace':
+        case 'upstream_issue':
             return null;
     }
 }
