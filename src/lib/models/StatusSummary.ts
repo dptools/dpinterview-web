@@ -1,5 +1,3 @@
-import { unstable_cache } from "next/cache";
-
 import { getConnection } from "@/lib/db";
 
 import {
@@ -395,51 +393,34 @@ SELECT
     (SELECT max(aj_datetime)::date::text FROM audio_journals) AS journal
 `;
 
-// Each query scans every expected interview, and this is a summary, not a live board.
-// Staff fixes (e.g. a runsheet link) show up once the cached copy expires.
-// Each cache key includes its query, so a changed query never reads a copy cached by the old one.
-const CACHE_SECONDS = 3 * 60 * 60;
-
 export class StatusSummary {
-    static get = unstable_cache(
-        async (): Promise<StatusSummaryData> => {
-            const connection = getConnection();
+    static async get(): Promise<StatusSummaryData> {
+        const connection = getConnection();
 
-            const [statusResult, journalsResult, newestResult] = await Promise.all([
-                connection.query<StatusRow>(STATUS_QUERY),
-                connection.query<SiteJournalRow>(SITE_JOURNAL_QUERY),
-                connection.query<NewestRecordings>(NEWEST_RECORDINGS_QUERY),
-            ]);
+        const [statusResult, journalsResult, newestResult] = await Promise.all([
+            connection.query<StatusRow>(STATUS_QUERY),
+            connection.query<SiteJournalRow>(SITE_JOURNAL_QUERY),
+            connection.query<NewestRecordings>(NEWEST_RECORDINGS_QUERY),
+        ]);
 
-            return {
-                rows: statusResult.rows,
-                journals: journalsResult.rows,
-                newest_recordings: newestResult.rows[0],
-            };
-        },
-        ['status-summary', STATUS_QUERY],
-        { revalidate: CACHE_SECONDS },
-    );
+        return {
+            rows: statusResult.rows,
+            journals: journalsResult.rows,
+            newest_recordings: newestResult.rows[0],
+        };
+    }
 
-    static getUnmatched = unstable_cache(
-        async (study_id?: string): Promise<UnmatchedRow[]> => {
-            const connection = getConnection();
+    static async getUnmatched(study_id?: string): Promise<UnmatchedRow[]> {
+        const connection = getConnection();
 
-            const result = await connection.query<UnmatchedRow>(UNMATCHED_QUERY, [study_id ?? null]);
-            return result.rows;
-        },
-        ['status-unmatched', UNMATCHED_QUERY],
-        { revalidate: CACHE_SECONDS },
-    );
+        const result = await connection.query<UnmatchedRow>(UNMATCHED_QUERY, [study_id ?? null]);
+        return result.rows;
+    }
 
-    static getNoSingleCombined = unstable_cache(
-        async (study_id?: string): Promise<NoSingleCombinedRow[]> => {
-            const connection = getConnection();
+    static async getNoSingleCombined(study_id?: string): Promise<NoSingleCombinedRow[]> {
+        const connection = getConnection();
 
-            const result = await connection.query<NoSingleCombinedRow>(NO_SINGLE_COMBINED_QUERY, [study_id ?? null]);
-            return result.rows;
-        },
-        ['status-no-single-combined', NO_SINGLE_COMBINED_QUERY],
-        { revalidate: CACHE_SECONDS },
-    );
+        const result = await connection.query<NoSingleCombinedRow>(NO_SINGLE_COMBINED_QUERY, [study_id ?? null]);
+        return result.rows;
+    }
 }
